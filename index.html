@@ -31,13 +31,13 @@
     <p style="margin-top:22px;font-size:13px">Garde ce lien en favori — il ne change <b>jamais</b>.</p>
   </div>
 <script>
-// Porte d'entrée permanente et AUTO-RÉPARANTE.
-// La cible (le tunnel vivant du moment) est lue dans url.txt du dépôt, mise à
-// jour par le watchdog à chaque rotation. On NE redirige JAMAIS vers un tunnel
-// sans l'avoir d'abord SONDÉ : si le tunnel est mort (erreur « serveur
-// introuvable »), on réessaie tout seul toutes les 5 s au lieu d'envoyer le VA
-// dans un cul-de-sac. Dès que le watchdog reconstruit le tunnel, cette page
-// repart automatiquement, sans aucune action du VA.
+// Porte d'entrée permanente. La cible (adresse fixe du VPS) est lue dans
+// url.txt. On NE SONDE PLUS la cible par fetch : la page est servie en HTTPS
+// et la cible est en HTTP, donc toute requête fetch/XHR vers elle est bloquee
+// par le navigateur (« mixed content ») -> on restait coince a tort sur
+// « reconnexion ». En revanche la NAVIGATION de haut niveau HTTPS -> HTTP est
+// autorisee : on redirige donc directement. Un bouton de secours est affiche
+// au cas ou la redirection automatique serait empechee.
 var OWNER = "nexus458", REPO = "pp-link";
 
 function lireUrl(){
@@ -50,43 +50,25 @@ function lireUrl(){
     });
 }
 
-// Sonde l'origine du tunnel. no-cors : on ne lit pas le corps, mais une adresse
-// morte (DNS introuvable / connexion refusée = l'erreur Safari du VA) fait
-// REJETER la promesse → on sait qu'il faut réessayer. Une adresse vivante
-// résout → on peut rediriger sans risque.
-function sonder(origine){
-  return fetch(origine + "/?__ping=" + Date.now(), {mode:"no-cors", cache:"no-store"})
-    .then(function(){ return true; })
-    .catch(function(){ return false; });
+function ouvrir(u){
+  u = (u || "").trim();
+  if(!u){ return reessayer(); }
+  var a = document.getElementById("go");
+  a.href = u;
+  a.style.display = "inline-block";
+  document.getElementById("msg").textContent = "Redirection vers l'outil…";
+  // Navigation de haut niveau (autorisee meme vers du HTTP depuis du HTTPS).
+  window.location.replace(u);
 }
 
-function essayer(){
-  lireUrl().then(function(t){
-    t = (t || "").trim();
-    if (!/^https:\/\//.test(t)) { return reessayer(""); }
-    var m = t.match(/^https:\/\/[^\/?#]+/);
-    var origine = m ? m[0] : "";
-    sonder(origine).then(function(ok){
-      if (ok) {
-        document.getElementById("msg").textContent = "C'est prêt.";
-        location.replace(t);
-      } else {
-        reessayer(t);
-      }
-    });
-  }).catch(function(){ reessayer(""); });
+function reessayer(){
+  document.getElementById("msg").textContent =
+    "Reconnexion en cours… (automatique, patiente quelques secondes)";
+  setTimeout(demarrer, 5000);
 }
 
-function reessayer(t){
-  document.getElementById("msg").textContent = "Reconnexion en cours… (automatique, patiente quelques secondes)";
-  if (t) {
-    var a = document.getElementById("go");
-    a.href = t; a.style.display = "inline-block";   // bouton de secours si le VA veut forcer
-  }
-  setTimeout(essayer, 5000);
-}
-
-essayer();
+function demarrer(){ lireUrl().then(ouvrir).catch(reessayer); }
+demarrer();
 </script>
 </body>
 </html>
